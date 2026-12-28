@@ -8,22 +8,24 @@
   antigravityInstanceId = "antigravity";
   t3DataDirectory = config.services.t3code.dataDirectory or "${config.home.homeDirectory}/.t3";
   antigravityProfile = "${t3DataDirectory}/userdata/providers/antigravity/${builtins.hashString "sha256" antigravityInstanceId}";
+  sharedSettings = builtins.fromJSON (builtins.readFile ../t3code-settings/defaults.json);
 in {
   services.t3code = {
-    sharedSettings = builtins.fromJSON (builtins.readFile ../t3code-settings/defaults.json);
+    # T3 disables account setup on managed provider instances. Use a shared
+    # default so users can sign in while Nix supplies the usual agy binary.
+    sharedSettings = lib.recursiveUpdate sharedSettings (lib.optionalAttrs
+      (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.antigravity-cli)
+      {
+        providerInstances.antigravity = {
+          displayName = "Antigravity";
+          enabled = true;
+          config.binaryPath = "${pkgs.antigravity-cli}/bin/agy";
+        };
+      });
     settings = {
       providerInstances.claudeAgent = lib.mkDefault {
         driver = "claudeAgent";
         config.launchArgs = "--chrome";
-        usageAccess = "allowed";
-      };
-      # Gemini, served through the Antigravity CLI (`agy acp`). Pinning it keeps
-      # T3 from downloading its own copy into ~/.t3/tools on every host.
-      providerInstances.antigravity = lib.mkIf (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.antigravity-cli) {
-        driver = "antigravity";
-        displayName = "Antigravity";
-        enabled = true;
-        config.binaryPath = "${pkgs.antigravity-cli}/bin/agy";
         usageAccess = "allowed";
       };
     };
